@@ -1,0 +1,44 @@
+{
+  "entities": {
+    "Item": {
+      "title": "Item",
+      "description": "Represents a stored note, link, or web app.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["note", "link", "webapp"] },
+        "title": { "type": "string", "description": "Encrypted title string" },
+        "content": { "type": "string", "description": "Encrypted content string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "categoryId": { "type": "string" },
+        "customFields": { "type": "object", "description": "Encrypted map of custom fields" },
+        "ownerId": { "type": "string" },
+        "collaborators": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "User-defined category for organizing items.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Encrypted category name" },
+        "ownerId": { "type": "string" },
+        "collaborators": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/items/{itemId}": {
+      "schema": "Item",
+      "description": "Collection of user items."
+    },
+    "/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Collection of organization categories."
+    }
+  }
+}

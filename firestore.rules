@@ -1,0 +1,94 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(resourceData) {
+      return isSignedIn() && request.auth.uid == resourceData.ownerId;
+    }
+
+    function isCollaborator(resourceData) {
+      return isSignedIn() && (request.auth.uid in resourceData.collaborators);
+    }
+
+    function canAccess(resourceData) {
+      return isOwner(resourceData) || isCollaborator(resourceData);
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Item Validation
+    function isValidItem(data) {
+      return data.type in ['note', 'link', 'webapp'] &&
+             data.title is string && data.title.size() <= 2000 &&
+             data.ownerId == request.auth.uid &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time &&
+             (data.tags == null || (data.tags is list && data.tags.size() <= 50)) &&
+             (data.collaborators == null || (data.collaborators is list && data.collaborators.size() <= 100));
+    }
+
+    // Item Match
+    match /items/{itemId} {
+      allow get: if canAccess(existing());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.collaborators);
+      
+      allow create: if isSignedIn() && isValidId(itemId) && isValidItem(incoming());
+      
+      allow update: if canAccess(existing()) && (
+        // Action: General Content Update
+        (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'tags', 'categoryId', 'customFields', 'updatedAt']) && 
+         incoming().updatedAt == request.time &&
+         incoming().ownerId == existing().ownerId &&
+         incoming().createdAt == existing().createdAt) ||
+        // Action: Manage Collaborators (Owner Only)
+        (isOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['collaborators', 'updatedAt']) &&
+         incoming().updatedAt == request.time)
+      );
+      
+      allow delete: if isOwner(existing());
+    }
+
+    // Category Match
+    function isValidCategory(data) {
+      return data.name is string && data.name.size() <= 500 &&
+             data.ownerId == request.auth.uid &&
+             data.createdAt == request.time;
+    }
+
+    match /categories/{categoryId} {
+      allow get: if canAccess(existing());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.collaborators);
+      
+      allow create: if isSignedIn() && isValidId(categoryId) && isValidCategory(incoming());
+      
+      allow update: if canAccess(existing()) && (
+        (incoming().diff(existing()).affectedKeys().hasOnly(['name']) && 
+         incoming().ownerId == existing().ownerId &&
+         incoming().createdAt == existing().createdAt) ||
+        (isOwner(existing()) && incoming().diff(existing()).affectedKeys().hasOnly(['collaborators']))
+      );
+      
+      allow delete: if isOwner(existing());
+    }
+  }
+}
